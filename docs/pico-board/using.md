@@ -131,6 +131,22 @@ Limits: **MP3 only** (AAC/OGG -> "format not supported
 (MP3 only)"). Final errors pause the player on the station and show the reason. Titles are expected in UTF-8 (or
 Latin-1).
 
+## Display
+
+With the optional OLED (see [hardware.md](hardware.md#display-optional)):
+
+- **After power-on** for 10 s: firmware version, WiFi state and address.
+- **After an operation** (any command or change through `/`, `/admin` or the API) and when the file changes, the
+  state changes, the volume changes or a station reports an error or reconnects: on for **one minute**, then off.
+  A new stream title alone does not switch it on (it is shown while the panel is on).
+- Contents: group with play/pause/stop mark and the place in the group (`12/107`), the file or station name (two
+  lines), for files time / duration and a progress bar, for stations the stream title (two lines) and the state with
+  the buffer level or the error, the volume and the address (or the WiFi state).
+- Text in a 5 x 7 font with German umlauts and sharp s; other characters show as `?`.
+
+The panel is switched off hard (no dimming): an OLED keeps its picture only as long as it is lit, and switching it
+off is the only real protection against burn-in.
+
 ## HTTP API
 
 No authentication (LAN only). Every response closes the connection; up to 3 connections are served at once. `<slot>`

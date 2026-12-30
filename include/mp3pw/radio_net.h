@@ -5,9 +5,10 @@
 
 #include "mp3pw/radio.h"
 
-/* lwIP glue of the internet radio (src/hw/radio_net.c): one raw TCP connection at a time, DNS via
- * dns_gethostbyname. Received bytes radio does not consume are held as pbufs and offered again (from
- * radio_net_poll and the connection's tcp_poll); tcp_recved only acknowledges consumed bytes (back-pressure).
+/* lwIP glue of the internet radio (src/hw/radio_net.c): one altcp connection at a time (plain TCP, or TLS over
+ * mbedTLS for https), DNS via dns_gethostbyname. Received bytes radio does not consume are held as pbufs and offered
+ * again (from radio_net_poll and the connection's poll); altcp_recved only acknowledges consumed bytes
+ * (back-pressure).
  * After radio called net->close no event of that connection reaches radio. All calls run in the main loop. */
 
 /* Fills *net (ctx unused) and remembers r for the events; call before radio_init(r, net, ...). */

@@ -36,11 +36,12 @@ libraries are embedded in the files; you need no extra library. There are no Ger
 | SPI-NAND U$2 (W25N02KVZEIE, 256 MB) | SO-8 place U$2 on the shared memory bus, CS = TP3 | MP3 files |
 | SPI-FRAM U$1 (FM25V01, 16 KB) | SO-8 place U$1 on the same bus, CS = TP8 | positions, volume, groups |
 | CH340 U$4 (+ X1 USB-B) | USB-serial converter, TP1/TP2 | console, 115200 baud |
-| GP8/GP9 on header JP2 | three wires (with GND) to the MP3 board | the MP3 stream, 921600 baud |
+| GP8/GP9 on header JP2, 5 V and GND | four wires to the MP3 board | the MP3 stream (921600 baud) and the MP3 board's 5 V |
+| GP10-GP12, GP14, GP15 on header JP2 | optional OLED display (SPI1) | see [the Pico board's hardware page](../../docs/pico-board/hardware.md#display-optional) |
 
 Not used (leave unassembled): the VGA output (X2, R1-R6, R11, R12 - they would hang on GP0-GP5, GP8 and GP9), the
-Mini-W5500 module U$5, the 4050 level shifter IC2 with the headers JP13/JP14, the SENSOR header JP9 with R7, the I2C
-header JP10 with its pull-ups, the buzzer with U$3 and R16, and the VBUS diode (PAD1-PAD2; see below). No PSRAM.
+Mini-W5500 module U$5, the 4050 level shifter IC2 with the headers JP13/JP14, the SENSOR header JP9 with R7 (only pin 3 = GND is used, for the MP3 board cable), the I2C
+header JP10 with its pull-ups, the buzzer with U$3 and R16 (only its `+` pad is used: 5 V for the MP3 board), and the VBUS diode (PAD1-PAD2; see below). No PSRAM.
 
 ## Solder bridges and wires
 
@@ -72,9 +73,11 @@ Wires (no test pad):
 |---|---|---|---|
 | UART1 TX | JP2.1 (GP8) | MP3 board, ESP-01 socket pin `TXD` (ATmega RXD) | Dupont wire |
 | UART1 RX | JP2.2 (GP9) | MP3 board, ESP-01 socket pin `RXD` (ATmega TXD) | Dupont wire |
-| GND | any GND pin | MP3 board, ESP-01 socket `GND` | Dupont wire |
+| 5 V | `+` pad of the buzzer footprint (net VCC, the board's 5 V; buzzer not fitted) | MP3 board JP3 pin 1 (VCC) | Dupont wire |
+| GND | JP9 pin 3 (GND) | MP3 board JP3 pin 2 (GND) | Dupont wire |
 
-Both boards use 3.3 V logic; no supply line goes through the cable (the MP3 board has its own 5 V).
+Both boards use 3.3 V logic; the MP3 board takes its 5 V from this board (with its own 5 V on its mini-USB socket
+X1, leave the 5 V wire out and keep GND).
 
 **VBUS diode not needed:** with RP2AT-VGA the board feeds the Pico's own USB socket (USB host) through a diode from
 VCC to VBUS (PAD1-PAD2). Here the Pico's USB is only a device (BOOTSEL, USB-CDC console) and the module's regulator is
@@ -87,7 +90,9 @@ anyway works as long as the board's 5 V is not clearly higher than the PC's.
 |---|---|---|
 | GP8 | UART1 TX -> MP3 board | wire JP2.1 |
 | GP9 | UART1 RX <- MP3 board | wire JP2.2 |
+| GP10-GP12 | display SPI1 SCK, MOSI, CS (optional) | wires JP2.3-JP2.5 |
 | GP13 | UART0 RX <- CH340 | TP1 |
+| GP14, GP15 | display DC, RES (optional) | wires JP2.7, JP2.8 |
 | GP18-GP20 | SPI0: SCK, MOSI, MISO | TP7, TP6, TP5 |
 | GP23, GP24, GP25, GP29 | used inside the Pico W (CYW43439) | - |
 | GP26 | CS NAND (U$2) | TP3 |

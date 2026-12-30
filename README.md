@@ -23,6 +23,9 @@ sits in the socket of the MP3 board's former ESP-01 module.*
 - **Internet radio over HTTP and HTTPS:** a station is a small playlist file (`.m3u`/`.pls`) in the file list, so stations sit
   in the groups like audiobooks. MP3 streams only (Icecast/Shoutcast, redirects, ICY titles); HTTPS with TLS 1.2, encrypted but without a
   certificate check.
+- **Optional OLED display** (2.42", 128 x 64, SSD1309, SPI): group, file or station, time and progress or the
+  stream title, volume, address. It is only on for a minute after an operation or a file change (burn-in
+  protection) and 10 s after power-on.
 - **Everything the STA013 decodes:** MPEG-1/2/2.5 Layer III, CBR and VBR, up to 320 kbit/s.
 - An HTTP API (JSON) for scripts and `curl`, a serial console for setup and diagnosis, mDNS
   (`http://mp3player.local/`).

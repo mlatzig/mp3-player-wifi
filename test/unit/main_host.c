@@ -10,6 +10,7 @@ int main(void)
     UNITY_BEGIN();
     run_api_tests();
     run_config_tests();
+    run_disp_tests();
     run_frame_tests();
     run_http_req_tests();
     run_json_out_tests();

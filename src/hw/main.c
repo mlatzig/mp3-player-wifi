@@ -24,6 +24,7 @@
 #include "mp3pw/posstore.h"
 #include "mp3pw/radio.h"
 #include "mp3pw/radio_net.h"
+#include "mp3pw/display.h"
 #include "mp3pw/ring.h"
 #include "mp3pw/setup.h"
 #include "mp3pw/stream_host.h"
@@ -1012,7 +1013,8 @@ int main(void)
     s_net_ok = rc == 0;
     pl_init(&s_pl, &s_files, &s_stream, &s_pl_radio, &s_ps, &s_pstate, &ring, now_ms());
     player_ack("player");
-    const api_backend_t *backend = api_backend_init(&s_fs, &s_pl, &s_radio, fs_ready, board_json);
+    const api_backend_t *backend = api_backend_init(&s_fs, &s_pl, &s_radio, fs_ready, board_json, display_activity);
+    display_start(&s_pl, &s_radio, &s_fs, fs_ready, now_ms());
 
     bool stored = flash_cfg_load(&cfg);
     printf("mp3pw " MP3PW_VERSION " start, board pico_w, serial %s, config %s\r\n", s_serial, stored ? "stored" : "defaults");
@@ -1035,6 +1037,7 @@ int main(void)
             radio_net_poll(now);   /* re-offers held stream data whenever the ring has room again */
         radio_poll(&s_radio, now);
         pl_poll(&s_pl, now);
+        display_poll(now);
         stream_glue_poll();
         usb_attach_poll(now);
         if ((int32_t)(now - next_tick) >= 0) {

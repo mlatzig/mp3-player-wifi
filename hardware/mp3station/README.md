@@ -66,7 +66,7 @@ Not in the list: the ESP-01 module itself (not needed).
    firmware ([docs/mp3-board/building.md](../../docs/mp3-board/building.md)). MOSI and SCK also reach the STA013,
    which is a 3.3 V part.
 4. **Test** with a PC and a 3.3 V USB-serial adapter in the ESP-01 socket (`tools/mp3stream.py info`, then `play`).
-5. Connect the Pico board (three wires: TX, RX, GND).
+5. Connect the Pico board (four wires: TX, RX, 5 V, GND; see [the Pico board's cable table](../../docs/pico-board/hardware.md#cable-to-the-mp3-board)).
 
 ## Schematic and assembled board
 

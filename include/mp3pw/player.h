@@ -108,6 +108,9 @@ void pl_files_changed(player_t *p, uint32_t now_ms); /* after upload/delete/move
 /* Current file position in bytes (base + sent while streaming, else the stored position) and its time in ms. */
 uint32_t pl_pos(const player_t *p);
 uint32_t pl_time_ms(const player_t *p);
+/* 0-based place of the current file in the current group's list (-1 = none); *count = files in the group. Walks the
+ * file list: call it when the file or group changed, not on every poll. */
+int32_t pl_group_place(const player_t *p, int32_t *count);
 const char *pl_state_name(pl_state_t s);   /* "stopped", "playing", "paused" */
 
 #endif

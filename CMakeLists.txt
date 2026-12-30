@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.13)
 option(MP3PW_HOST "Host build (unit tests) instead of Pico firmware" OFF)
 
 # The version, one place: project() below, the banner, /api/status and picotool info all take it from here.
-set(MP3PW_PROJECT_VERSION 1.1.0)
+set(MP3PW_PROJECT_VERSION 1.2.0)
 
 # Optional extra CMake file of a local setup (e.g. toolchain paths), included before project() and the SDK import;
 # set it in CMakeUserPresets.json. Empty = none: the standalone build takes everything from the presets, the
@@ -78,6 +78,8 @@ else()
         src/hw/nand_spi.c
         src/hw/fram_spi.c
         src/hw/radio_net.c
+        src/hw/oled.c
+        src/hw/display.c
         ${MP3PW_TEST_MP3_SOURCES}
     )
     target_include_directories(mp3pw PRIVATE include)
@@ -89,7 +91,7 @@ else()
     target_link_libraries(mp3pw pico_lwip_mbedtls pico_mbedtls)
     target_compile_definitions(mp3pw PRIVATE PICO_STACK_SIZE=0x1000)
     set_source_files_properties(src/hw/main.c src/hw/link_uart.c src/hw/nand_spi.c src/hw/fram_spi.c
-        src/hw/http_server.c src/hw/api_backend.c src/hw/radio_net.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+        src/hw/http_server.c src/hw/api_backend.c src/hw/radio_net.c src/hw/oled.c src/hw/display.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
     target_compile_definitions(mp3pw PRIVATE PICO_DEFAULT_UART=0 PICO_DEFAULT_UART_TX_PIN=28 PICO_DEFAULT_UART_RX_PIN=13
         PICO_DEFAULT_UART_BAUD_RATE=115200)
     pico_enable_stdio_usb(mp3pw 1)    # keep: picotool -f --ser needs the USB reset interface; UART0 console is added in parallel

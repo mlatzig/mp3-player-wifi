@@ -401,6 +401,21 @@ static void test_group0_is_all_files(void)
     TEST_ASSERT_EQUAL(PL_PLAYING, pl.state);
 }
 
+static void test_group_place(void)
+{
+    int32_t n = -2;
+    setup_at(1, 1, 0xA0000001u, 0);   /* group 1: 3, 1, 4 */
+    TEST_ASSERT_EQUAL_INT32(1, pl_group_place(&pl, &n));
+    TEST_ASSERT_EQUAL_INT32(3, n);
+    setup_at(0, 0, 0, 0);             /* all files: 3, 7, 1, 9, 4 */
+    pl_skip(&pl, 3, 0);
+    TEST_ASSERT_EQUAL_INT32(3, pl_group_place(&pl, &n));
+    TEST_ASSERT_EQUAL_INT32(5, n);
+    setup_at(3, 3, 0xA0000003u, 0);   /* group without files */
+    TEST_ASSERT_EQUAL_INT32(-1, pl_group_place(&pl, &n));
+    TEST_ASSERT_EQUAL_INT32(0, n);
+}
+
 static void test_skip_clamps(void)
 {
     setup_at(1, 3, 0xA0000003u, 7000);
@@ -1029,6 +1044,7 @@ void run_player_tests(void)
     RUN_TEST(test_file_end_goes_to_next);
     RUN_TEST(test_group_end_stops_and_resets);
     RUN_TEST(test_group0_is_all_files);
+    RUN_TEST(test_group_place);
     RUN_TEST(test_skip_clamps);
     RUN_TEST(test_seek_cbr_exact_frame_aligned);
     RUN_TEST(test_resume_rewinds_5s_on_frame);

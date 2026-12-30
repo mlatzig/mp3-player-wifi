@@ -30,6 +30,7 @@ static player_t *s_pl;
 static const radio_t *s_radio;
 static bool (*s_fs_ready)(void);
 static void (*s_board_json)(json_out_t *j);
+static void (*s_activity)(void);   /* an operation (display wake-up), may be NULL */
 static uint32_t s_gen;       /* bumped on every file change: running downloads abort */
 static body_t s_body[BODY_CTXS];
 
@@ -42,6 +43,12 @@ static struct {
         mp3pl_t pl;
     } u;
 } s_up;
+
+static void activity(void)
+{
+    if (s_activity != NULL)
+        s_activity();
+}
 
 static uint32_t now_ms(void)
 {
@@ -277,6 +284,7 @@ void api_backend_files_changed(void)
 
 static int file_delete(void *ctx, uint16_t slot)
 {
+    activity();
     (void)ctx;
     if (!ready())
         return 404;
@@ -289,6 +297,7 @@ static int file_delete(void *ctx, uint16_t slot)
 
 static int file_update(void *ctx, uint16_t slot, const char *form)
 {
+    activity();
     (void)ctx;
     if (!ready())
         return 404;
@@ -366,6 +375,7 @@ static int up_rc(mp3up_rc_t r)
 
 static int upload_begin(void *ctx, const char *name, uint32_t length)
 {
+    activity();
     (void)ctx;
     if (!ready())
         return 500;
@@ -443,6 +453,7 @@ bool api_backend_upload_active(void)
 
 static int player_cmd(void *ctx, const char *form)
 {
+    activity();
     (void)ctx;
     char cmd[12];
     int32_t v = 0;
@@ -572,6 +583,7 @@ static bool parse_color(const char *s, uint32_t *out)
 
 static int groups_update(void *ctx, const char *form)
 {
+    activity();
     (void)ctx;
     int32_t id = 0, rewind = 0;
     int hr = form_int(form, "rewind", 0, (int32_t)PS_REWIND_MAX_S, &rewind);
@@ -623,8 +635,9 @@ static api_backend_t s_backend = {
 };
 
 const api_backend_t *api_backend_init(nfs_t *fs, player_t *pl, const radio_t *radio, bool (*fs_ready)(void),
-                                      void (*board_json)(json_out_t *j))
+                                      void (*board_json)(json_out_t *j), void (*on_activity)(void))
 {
+    s_activity = on_activity;
     s_radio = radio;
     s_board_json = board_json;
     s_fs = fs;

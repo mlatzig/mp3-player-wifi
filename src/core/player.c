@@ -502,3 +502,23 @@ const char *pl_state_name(pl_state_t s)
         return "stopped";
     }
 }
+
+int32_t pl_group_place(const player_t *p, int32_t *count)
+{
+    int32_t k = 0, place = -1;   /* one pass over the list: every file_info may read the NAND */
+    uint16_t cnt = p->files->count(p->files->ctx);
+    for (uint16_t i = 0; i < cnt; i++) {
+        uint16_t s = p->files->slot_at(p->files->ctx, i);
+        uint8_t fg;
+        uint32_t size, crc, dur;
+        uint16_t kbps;
+        bool st;
+        if (!file_info(p, s, &fg, &size, &crc, &kbps, &dur, &st) || !in_group(fg, p->st.group))
+            continue;
+        if (s == p->slot)
+            place = k;
+        k++;
+    }
+    *count = k;
+    return p->slot == PS_NO_FILE ? -1 : place;
+}

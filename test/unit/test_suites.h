@@ -5,6 +5,7 @@
  * UnitySetTestFile(__FILE__). */
 void run_api_tests(void);
 void run_config_tests(void);
+void run_disp_tests(void);
 void run_frame_tests(void);
 void run_http_req_tests(void);
 void run_json_out_tests(void);

@@ -23,6 +23,7 @@ Contents:
 | SPI-FRAM | FM25V01, 128 kbit (16 KB) | recommended; SOIC-8; 100 nF, 10 kΩ pull-up on /CS. Without it the firmware runs, but forgets the positions and group settings at power-off |
 | 2 x 10 kΩ | pull-ups | /WP and /HOLD of both chips to 3.3 V |
 | CH340 USB-serial converter (or any 3.3 V adapter) | | optional: console; the Pico W's own USB works as console too |
+| OLED module 2.42" 128 x 64, SSD1309, 7 pins (GND, VCC, SCL, SDA, RES, DC, CS) | 3.3 V | optional, in SPI mode (as delivered); see [Display](#display-optional) |
 | MP3 board | | see [Part 2](../mp3-board/hardware.md) |
 | 5 V supply | | see [Power](#power) |
 
@@ -32,7 +33,12 @@ Contents:
 |---|---|---|
 | GP8 | UART1 TX -> MP3 board (ATmega RXD) | cable, see below |
 | GP9 | UART1 RX <- MP3 board (ATmega TXD) | cable, see below |
+| GP10 | SPI1 SCK -> display (optional) | display SCL |
+| GP11 | SPI1 TX (MOSI) -> display | display SDA |
+| GP12 | CS display (software chip select) | display CS |
 | GP13 | UART0 RX <- console (USB-serial TX) | CH340 TXD |
+| GP14 | D/C display (data/command) | display DC |
+| GP15 | reset display | display RES |
 | GP18 | SPI0 SCK | NAND and FRAM pin 6 |
 | GP19 | SPI0 TX (MOSI) | NAND and FRAM pin 5 (SI) |
 | GP20 | SPI0 RX (MISO) | NAND and FRAM pin 2 (SO) |
@@ -80,6 +86,26 @@ The socket pins are named from the ESP-01's point of view, so the Pico's TX goes
 on 3.3 V logic: no level shifter. Never connect the two 3.3 V rails; each board has its own regulator. If the MP3
 board has its own 5 V (mini-USB X1), leave the 5 V wire out and keep GND. The serial line runs at 921600 baud (the Pico's divider gives 920810 baud, -0.08 %); keep the cable short (a few Dupont
 wires are fine).
+
+## Display (optional)
+
+A 2.42" OLED module with the SSD1309 controller (128 x 64, sold in white, blue, green or yellow) on its own SPI bus
+(SPI1), apart from the memory chips. Use it in SPI mode, as these modules are usually delivered (resistors R3/R4/R5
+on the module select SPI or I2C). Seven wires:
+
+| Display pin | Pico board | DevBoard V2 header |
+|---|---|---|
+| GND | GND | JP5 |
+| VCC | 3.3 V (not 5 V) | JP5 |
+| SCL | GP10 | JP2.3 |
+| SDA | GP11 | JP2.4 |
+| CS | GP12 | JP2.5 |
+| DC | GP14 | JP2.7 |
+| RES | GP15 | JP2.8 |
+
+The firmware only writes to the display; without one it runs the same. OLED panels burn in when they show the
+same picture for a long time, so the firmware switches the panel off a minute after the last operation (see
+[using.md](using.md#display)).
 
 ## Power
 
