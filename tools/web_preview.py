@@ -50,8 +50,8 @@ class Mock:
         demo += [("long_night.mp3", 0, 32, 4 * 3600 + 125)]
         for name, group, kbps, secs in demo:
             self._add(name, kbps * 125 * secs, group, kbps)
-        # stations: small playlist files (stream:true); "Secure FM" shows the https error, "Flaky" retries
-        for name, group in (("Example Radio.m3u", 3), ("Jazz Live.pls", 3), ("Secure FM.m3u", 3), ("Flaky Radio.m3u", 0)):
+        # stations: small playlist files (stream:true); "AAC FM" shows a station error, "Flaky" retries
+        for name, group in (("Example Radio.m3u", 3), ("Jazz Live.pls", 3), ("AAC FM.m3u", 3), ("Flaky Radio.m3u", 0)):
             self._add(name, 40, group, stream=True)
         self.groups = [None, {"name": "Bike", "color": "#3fa9f5"}, {"name": "Crime", "color": "#e0533c"},
                        {"name": "", "color": "#7ac943"}, {"name": "", "color": "#c27ce0"}]
@@ -100,8 +100,8 @@ class Mock:
         r = {"state": "idle", "title": "", "error": "", "underruns": 0, "buffer_kb": 0}
         if self.state != "playing":
             return r
-        if "Secure" in f["name"]:
-            r.update(state="error", error="https not supported yet")
+        if "AAC" in f["name"]:
+            r.update(state="error", error="format not supported (MP3 only)")
         elif e < 1.5:
             r["state"] = "resolving" if e < 0.7 else "connecting"
         elif e < 3:

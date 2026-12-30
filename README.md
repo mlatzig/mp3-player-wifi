@@ -20,8 +20,9 @@ sits in the socket of the MP3 board's former ESP-01 module.*
 - **Web interface** without any framework, embedded in the firmware: the listener page `/` for the phone (large
   buttons: play/pause, stop, +-30 s, +-1/+-10 files, volume, group) and the administration page `/admin` for the PC
   (file table with filter and multiple selection, groups, order, rename, delete, upload, stations).
-- **Internet radio over HTTP:** a station is a small playlist file (`.m3u`/`.pls`) in the file list, so stations sit
-  in the groups like audiobooks. MP3 streams only (Icecast/Shoutcast, redirects, ICY titles); no HTTPS.
+- **Internet radio over HTTP and HTTPS:** a station is a small playlist file (`.m3u`/`.pls`) in the file list, so stations sit
+  in the groups like audiobooks. MP3 streams only (Icecast/Shoutcast, redirects, ICY titles); HTTPS with TLS 1.2, encrypted but without a
+  certificate check.
 - **Everything the STA013 decodes:** MPEG-1/2/2.5 Layer III, CBR and VBR, up to 320 kbit/s.
 - An HTTP API (JSON) for scripts and `curl`, a serial console for setup and diagnosis, mDNS
   (`http://mp3player.local/`).
@@ -47,8 +48,8 @@ sits in the socket of the MP3 board's former ESP-01 module.*
 ```
 
 The Pico board does everything with files, network and the user interface. The MP3 board only decodes: its
-ATmega asks for the next 128-byte chunk when the STA013's buffer has room, and the Pico answers from a 128 KB ring
-buffer (8 s at 128 kbit/s). Both sides speak a small framed protocol with CRC-8, sequence numbers and repeats, the
+ATmega asks for the next 128-byte chunk when the STA013's buffer has room, and the Pico answers from a 64 KB ring
+buffer (4 s at 128 kbit/s). Both sides speak a small framed protocol with CRC-8, sequence numbers and repeats, the
 [stream protocol](docs/stream-protocol.md). Four wires connect the boards: TX, RX, 5 V and GND, 3.3 V logic on both
 sides; the MP3 board takes its 5 V from the Pico board.
 
@@ -123,7 +124,7 @@ can play a file: `python3 tools/mp3stream.py --port /dev/ttyUSB0 play book.mp3`.
 MP3-Player-WiFi (firmware of both boards, tools, documents, the design files in `hardware/`) is licensed under the
 MIT licence ([`LICENSE`](LICENSE)). Exceptions: the STA013 configuration data in
 `mp3station/include/sta013_config.h` come from STMicroelectronics and are not covered by the MIT licence; the Pico
-firmware image contains the Pico SDK, lwIP and the cyw43 driver with the CYW43439 firmware (the latter may only be
+firmware image contains the Pico SDK, lwIP, Mbed TLS (Apache 2.0) and the cyw43 driver with the CYW43439 firmware (the latter may only be
 used with Raspberry Pi chips); some library parts embedded in the EAGLE files keep their own licences. Details:
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 

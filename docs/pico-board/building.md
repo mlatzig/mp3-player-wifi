@@ -17,7 +17,7 @@ Contents:
 
 | Tool | Notes |
 |---|---|
-| Raspberry Pi Pico SDK 2.x | Tested with 2.3.1, including its submodules (cyw43-driver, lwIP). Set the environment variable `PICO_SDK_PATH` to the SDK folder. |
+| Raspberry Pi Pico SDK 2.x | Tested with 2.3.1, including its submodules (cyw43-driver, lwIP, mbedtls, tinyusb). Set the environment variable `PICO_SDK_PATH` to the SDK folder. |
 | Arm GNU Toolchain (`arm-none-eabi-gcc`) | In the `PATH`, or its folder in `PICO_TOOLCHAIN_PATH`. Tested: 15.2.Rel1. |
 | CMake 3.25 or newer, Ninja | The build uses CMake presets and the Ninja generator. |
 | picotool and pioasm | Installed ones (`picotool_DIR`, `pioasm_DIR`), or the SDK builds them during the first build (needs a host C compiler and, for picotool, a network connection). |

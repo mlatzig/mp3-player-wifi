@@ -2,24 +2,46 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "lwip/dns.h"
 #include "lwip/pbuf.h"
+#include "lwip/altcp.h"
+#include "lwip/altcp_tcp.h"
+#include "lwip/altcp_tls.h"
 #include "lwip/tcp.h"
+#include "mbedtls/memory_buffer_alloc.h"
+#include "mbedtls/platform_time.h"
+#include "mbedtls/ssl.h"
 #include "pico/stdlib.h"
 
 #define RN_POLL_TICKS 2   /* tcp_poll every 2 slow ticks (2 x 500 ms): re-offer held data */
+
+/* All mbedTLS allocations (TLS record buffers 16 KB in + 2 KB out, handshake) come from this fixed arena. It is set up
+   once, right after the client configuration (altcp_tls_create_config installs lwIP's allocator, which we replace). No
+   certificate check: a radio stream carries no secrets. */
+#define RN_TLS_ARENA (48u * 1024u)
+static uint8_t s_tls_arena[RN_TLS_ARENA] __attribute__((aligned(8)));
+static struct altcp_tls_config *s_tls_conf;
+static uint32_t s_tls_start_ms;   /* altcp_connect of the current TLS connection */
+
+mbedtls_ms_time_t mbedtls_ms_time(void)
+{
+    return (mbedtls_ms_time_t)to_ms_since_boot(get_absolute_time());
+}
 
 /* One connection at a time (radio closes before it connects again). Callbacks carry no arg: they are removed from
    a pcb before it is closed, so every callback that still arrives belongs to the current connection (s.pcb). */
 static struct {
     radio_t *radio;
-    struct tcp_pcb *pcb;      /* current connection, NULL = none */
+    struct altcp_pcb *pcb;      /* current connection, NULL = none */
     uint32_t serial;          /* bumped whenever the current connection ends: detects a close from inside radio */
-    bool connected;           /* tcp_connect completed */
+    bool connected;           /* tcp_connect completed (TLS: handshake done) */
+    bool tls;                 /* current connection is https */
     bool remote_closed;       /* FIN seen: radio_on_closed once the held data is consumed */
     struct pbuf *held;        /* received, not yet consumed (payload/len already advanced past consumed bytes) */
-    struct tcp_pcb *aborted;  /* pcb aborted during the running callback (it must return ERR_ABRT) */
+    struct altcp_pcb *aborted;  /* pcb aborted during the running callback (it must return ERR_ABRT) */
+    struct altcp_pcb *in_cb;    /* pcb whose recv/poll/connected callback is running */
     bool dns_pending;         /* synchronous DNS answer, delivered from radio_net_poll */
     bool dns_ok;
     uint32_t dns_gen;
@@ -31,13 +53,13 @@ static uint32_t now_ms(void)
     return to_ms_since_boot(get_absolute_time());
 }
 
-static void detach(struct tcp_pcb *pcb)
+static void detach(struct altcp_pcb *pcb)
 {
-    tcp_arg(pcb, NULL);
-    tcp_recv(pcb, NULL);
-    tcp_sent(pcb, NULL);
-    tcp_poll(pcb, NULL, 0);
-    tcp_err(pcb, NULL);
+    altcp_arg(pcb, NULL);
+    altcp_recv(pcb, NULL);
+    altcp_sent(pcb, NULL);
+    altcp_poll(pcb, NULL, 0);
+    altcp_err(pcb, NULL);
 }
 
 static void drop_held(void)
@@ -48,10 +70,12 @@ static void drop_held(void)
     }
 }
 
-/* Forgets the current connection (no further events) and closes its pcb, if still allocated. */
+/* Forgets the current connection (no further events) and closes its pcb, if still allocated. From inside one of the
+   pcb's own callbacks it is aborted instead: a successful altcp_close of a TLS pcb frees it at once, and lwIP would
+   still use it after the callback returns ERR_OK; with ERR_ABRT it does not (RST instead of FIN - fine for radio). */
 static void conn_end(bool pcb_alive)
 {
-    struct tcp_pcb *pcb = s.pcb;
+    struct altcp_pcb *pcb = s.pcb;
     s.pcb = NULL;
     s.serial++;
     s.connected = false;
@@ -59,8 +83,11 @@ static void conn_end(bool pcb_alive)
     drop_held();
     if (pcb != NULL && pcb_alive) {
         detach(pcb);
-        if (tcp_close(pcb) != ERR_OK) {
-            tcp_abort(pcb);
+        if (pcb == s.in_cb) {
+            altcp_abort(pcb);
+            s.aborted = pcb;
+        } else if (altcp_close(pcb) != ERR_OK) {
+            altcp_abort(pcb);
             s.aborted = pcb;
         }
     }
@@ -70,7 +97,7 @@ static void conn_end(bool pcb_alive)
    remote close is reported once nothing is held any more. */
 static void offer(uint32_t now)
 {
-    struct tcp_pcb *pcb = s.pcb;
+    struct altcp_pcb *pcb = s.pcb;
     uint32_t ser = s.serial;
     uint32_t done = 0;
     while (s.held != NULL) {
@@ -96,7 +123,7 @@ static void offer(uint32_t now)
     }
     while (done > 0) {
         u16_t k = done > 0xFFFFu ? 0xFFFFu : (u16_t)done;
-        tcp_recved(pcb, k);
+        altcp_recved(pcb, k);
         done -= k;
     }
     if (s.held == NULL && s.remote_closed) {
@@ -105,8 +132,9 @@ static void offer(uint32_t now)
     }
 }
 
-static err_t cb_result(struct tcp_pcb *tpcb)
+static err_t cb_result(struct altcp_pcb *tpcb)
 {
+    s.in_cb = NULL;
     if (s.aborted == tpcb) {
         s.aborted = NULL;
         return ERR_ABRT;
@@ -114,17 +142,18 @@ static err_t cb_result(struct tcp_pcb *tpcb)
     return ERR_OK;
 }
 
-static err_t on_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t err)
+static err_t on_recv(void *arg, struct altcp_pcb *tpcb, struct pbuf *p, err_t err)
 {
     (void)arg;
     if (tpcb != s.pcb || (p != NULL && err != ERR_OK)) {   /* not expected: drop */
         if (p != NULL) {
-            tcp_recved(tpcb, p->tot_len);
+            altcp_recved(tpcb, p->tot_len);
             pbuf_free(p);
         }
         return ERR_OK;
     }
     s.aborted = NULL;
+    s.in_cb = tpcb;
     if (p == NULL)
         s.remote_closed = true;
     else if (s.held != NULL)
@@ -135,25 +164,35 @@ static err_t on_recv(void *arg, struct tcp_pcb *tpcb, struct pbuf *p, err_t err)
     return cb_result(tpcb);
 }
 
-static err_t on_poll(void *arg, struct tcp_pcb *tpcb)
+static err_t on_poll(void *arg, struct altcp_pcb *tpcb)
 {
     (void)arg;
     if (tpcb != s.pcb)
         return ERR_OK;
     s.aborted = NULL;
+    s.in_cb = tpcb;
     if (s.held != NULL || s.remote_closed)
         offer(now_ms());
     return cb_result(tpcb);
 }
 
-static err_t on_connected(void *arg, struct tcp_pcb *tpcb, err_t err)
+static err_t on_connected(void *arg, struct altcp_pcb *tpcb, err_t err)
 {
     (void)arg;
     (void)err;   /* always ERR_OK: failures arrive through on_err */
     if (tpcb != s.pcb)
         return ERR_OK;
     s.aborted = NULL;
+    s.in_cb = tpcb;
     s.connected = true;
+    if (s.tls) {   /* TLS: connected = handshake done */
+        size_t cur_used, cur_blocks, max_used, max_blocks;
+        mbedtls_memory_buffer_alloc_cur_get(&cur_used, &cur_blocks);
+        mbedtls_memory_buffer_alloc_max_get(&max_used, &max_blocks);
+        printf("radio: tls %s, handshake %lu ms, arena %u KB now, peak %u KB\n",
+               mbedtls_ssl_get_ciphersuite((mbedtls_ssl_context *)altcp_tls_context(tpcb)),
+               (unsigned long)(now_ms() - s_tls_start_ms), (unsigned)(cur_used / 1024u), (unsigned)(max_used / 1024u));
+    }
     radio_on_connected(s.radio, true, now_ms());
     return cb_result(tpcb);
 }
@@ -209,25 +248,48 @@ static int net_resolve(void *ctx, const char *host)
     return e == ERR_INPROGRESS ? 0 : -1;
 }
 
-static int net_connect(void *ctx, const uint8_t ip[4], uint16_t port)
+static struct altcp_pcb *new_pcb(const char *host, bool tls)
+{
+    if (tls) {
+        if (s_tls_conf == NULL) {
+            s_tls_conf = altcp_tls_create_config_client(NULL, 0);
+            if (s_tls_conf == NULL)
+                return NULL;
+            mbedtls_memory_buffer_alloc_init(s_tls_arena, sizeof s_tls_arena);
+        }
+        struct altcp_pcb *pcb = altcp_tls_new(s_tls_conf, IPADDR_TYPE_V4);
+        if (pcb == NULL)
+            return NULL;
+        if (mbedtls_ssl_set_hostname((mbedtls_ssl_context *)altcp_tls_context(pcb), host) != 0) {   /* SNI */
+            altcp_abort(pcb);
+            return NULL;
+        }
+        s_tls_start_ms = now_ms();
+        return pcb;
+    }
+    return altcp_tcp_new_ip_type(IPADDR_TYPE_V4);
+}
+
+static int net_connect(void *ctx, const uint8_t ip[4], uint16_t port, const char *host, bool tls)
 {
     (void)ctx;
     if (s.pcb != NULL)
         conn_end(true);   /* radio closes first; just in case */
-    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    struct altcp_pcb *pcb = new_pcb(host, tls);
     if (pcb == NULL)
         return -1;
     ip_addr_t a;
     IP_ADDR4(&a, ip[0], ip[1], ip[2], ip[3]);
-    tcp_arg(pcb, NULL);
-    tcp_recv(pcb, on_recv);
-    tcp_poll(pcb, on_poll, RN_POLL_TICKS);
-    tcp_err(pcb, on_err);
+    altcp_arg(pcb, NULL);
+    altcp_recv(pcb, on_recv);
+    altcp_poll(pcb, on_poll, RN_POLL_TICKS);
+    altcp_err(pcb, on_err);
     s.pcb = pcb;
+    s.tls = tls;
     s.connected = false;
     s.remote_closed = false;
-    if (tcp_connect(pcb, &a, port, on_connected) != ERR_OK) {
-        struct tcp_pcb *keep = s.aborted;
+    if (altcp_connect(pcb, &a, port, on_connected) != ERR_OK) {
+        struct altcp_pcb *keep = s.aborted;
         conn_end(true);   /* not in a callback of this pcb: its abort needs no ERR_ABRT */
         s.aborted = keep;
         return -1;
@@ -238,11 +300,11 @@ static int net_connect(void *ctx, const uint8_t ip[4], uint16_t port)
 static int net_send(void *ctx, const uint8_t *p, uint32_t n)
 {
     (void)ctx;
-    if (s.pcb == NULL || !s.connected || n > 0xFFFFu || n > tcp_sndbuf(s.pcb))
+    if (s.pcb == NULL || !s.connected || n > 0xFFFFu || n > altcp_sndbuf(s.pcb))
         return -1;
-    if (tcp_write(s.pcb, p, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
+    if (altcp_write(s.pcb, p, (u16_t)n, TCP_WRITE_FLAG_COPY) != ERR_OK)
         return -1;
-    tcp_output(s.pcb);
+    altcp_output(s.pcb);
     return 0;
 }
 
@@ -260,6 +322,7 @@ void radio_net_bind(radio_t *r, radio_net_t *net)
     net->send = net_send;
     net->close = net_close;
     net->ctx = NULL;
+    net->tls_ok = true;
 }
 
 void radio_net_poll(uint32_t now)

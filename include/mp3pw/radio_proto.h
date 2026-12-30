@@ -11,11 +11,12 @@ typedef struct {
     char host[64];
     uint16_t port;
     char path[480];   /* CDN redirects carry long token query strings */
+    bool tls;         /* https:// */
 } rp_url_t;
 
-typedef enum { RP_URL_OK = 0, RP_URL_HTTPS, RP_URL_BAD } rp_url_rc_t;
+typedef enum { RP_URL_OK = 0, RP_URL_BAD } rp_url_rc_t;
 
-/* http://host[:port][/path], default port 80, path "/". https:// -> RP_URL_HTTPS (out untouched). */
+/* http(s)://host[:port][/path], default port 80 (https: 443), path "/"; out untouched on RP_URL_BAD. */
 rp_url_rc_t rp_parse_url(const char *url, rp_url_t *out);
 
 /* First stream URL of an m3u/m3u8 or pls body (len bytes, not NUL-terminated); false if none. */

@@ -85,15 +85,16 @@ static void hop(radio_t *r, uint32_t now)
 /* Absolute URL -> r->cur and hop. */
 static void follow(radio_t *r, const char *url, const char *bad_msg, uint32_t now)
 {
-    rp_url_rc_t rc = rp_parse_url(url, &r->cur);   /* r->cur stays untouched on failure */
-    if (rc == RP_URL_HTTPS) {
-        fail(r, "https not supported yet");
-        return;
-    }
-    if (rc != RP_URL_OK) {
+    rp_url_t u;
+    if (rp_parse_url(url, &u) != RP_URL_OK) {
         fail(r, bad_msg);
         return;
     }
+    if (u.tls && !r->net.tls_ok) {
+        fail(r, "https not supported yet");
+        return;
+    }
+    r->cur = u;
     hop(r, now);
 }
 
@@ -101,18 +102,19 @@ static void follow(radio_t *r, const char *url, const char *bad_msg, uint32_t no
 static void redirect(radio_t *r, const char *loc, uint32_t now)
 {
     char *url = s_buf;
+    const char *scheme = r->cur.tls ? "https" : "http";   /* relative Locations keep the current scheme */
     int n;
     if (strncmp(loc, "//", 2) == 0) {
-        n = snprintf(url, sizeof s_buf, "http:%s", loc);
+        n = snprintf(url, sizeof s_buf, "%s:%s", scheme, loc);
     } else if (strstr(loc, "://") != NULL) {
         n = snprintf(url, sizeof s_buf, "%s", loc);
     } else if (loc[0] == '/') {
-        n = snprintf(url, sizeof s_buf, "http://%s:%u%s", r->cur.host, (unsigned)r->cur.port, loc);
+        n = snprintf(url, sizeof s_buf, "%s://%s:%u%s", scheme, r->cur.host, (unsigned)r->cur.port, loc);
     } else {
         size_t dir = strcspn(r->cur.path, "?");
         while (dir > 0 && r->cur.path[dir - 1] != '/')
             dir--;
-        n = snprintf(url, sizeof s_buf, "http://%s:%u%.*s%s", r->cur.host, (unsigned)r->cur.port, (int)dir,
+        n = snprintf(url, sizeof s_buf, "%s://%s:%u%.*s%s", scheme, r->cur.host, (unsigned)r->cur.port, (int)dir,
                      r->cur.path, loc);
     }
     if (n < 0 || (size_t)n >= sizeof s_buf) {
@@ -311,11 +313,11 @@ int radio_play(radio_t *r, const char *url, uint32_t now_ms)
     r->underruns = 0;
     r->played = false;
     rp_url_t u;
-    rp_url_rc_t rc = rp_parse_url(url, &u);
-    if (rc != RP_URL_OK) {   /* nothing started: leave ring and stream alone */
-        snprintf(r->err, sizeof r->err, "%s", rc == RP_URL_HTTPS ? "https not supported yet" : "bad url");
+    int rc = rp_parse_url(url, &u) != RP_URL_OK ? -2 : (u.tls && !r->net.tls_ok) ? -1 : 0;
+    if (rc != 0) {   /* nothing started: leave ring and stream alone */
+        snprintf(r->err, sizeof r->err, "%s", rc == -1 ? "https not supported yet" : "bad url");
         r->st = RADIO_ERROR;
-        return rc == RP_URL_HTTPS ? -1 : -2;
+        return rc;
     }
     ring_reset(r->ring);   /* the caller guarantees the stream is stopped */
     r->home = u;
@@ -411,7 +413,7 @@ void radio_on_resolved(radio_t *r, uint32_t gen, bool ok, const uint8_t ip[4], u
     r->st = RADIO_CONNECTING;
     r->t_ms = now_ms;
     r->conn_open = true;
-    if (r->net.connect(r->net.ctx, ip, r->cur.port) != 0) {
+    if (r->net.connect(r->net.ctx, ip, r->cur.port, r->cur.host, r->cur.tls) != 0) {
         r->conn_open = false;
         retry(r, now_ms, "connect failed");
     }
@@ -428,7 +430,7 @@ void radio_on_connected(radio_t *r, bool ok, uint32_t now_ms)
     }
     char *req = s_buf;
     char port[8] = "";
-    if (r->cur.port != 80)
+    if (r->cur.port != (r->cur.tls ? 443 : 80))
         snprintf(port, sizeof port, ":%u", (unsigned)r->cur.port);
     int n = snprintf(req, sizeof s_buf,
                      "GET %s HTTP/1.0\r\nHost: %s%s\r\nUser-Agent: mp3pw/1.0\r\nIcy-MetaData: 1\r\n\r\n", r->cur.path,

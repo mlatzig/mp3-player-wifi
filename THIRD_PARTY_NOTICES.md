@@ -154,6 +154,15 @@ IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
 OF SUCH DAMAGE.
 ```
 
+### Mbed TLS (Pico board, https radio)
+
+- Project: Mbed TLS 3.6, https://github.com/Mbed-TLS/mbedtls, as included in the Pico SDK 2.3.1 (`lib/mbedtls`; TLS
+  client for https radio streams), together with lwIP's `altcp_tls_mbedtls` (BSD 3-Clause, see lwIP above).
+- License: Mbed TLS is dual-licensed Apache-2.0 OR GPL-2.0-or-later; this project uses it under the **Apache License,
+  Version 2.0** (full text: https://www.apache.org/licenses/LICENSE-2.0, also in the SDK at `lib/mbedtls/LICENSE`).
+  Copyright The Mbed TLS Contributors. The firmware uses Mbed TLS unmodified; `include/mbedtls_config.h` (this
+  project) only selects the features.
+
 ### C libraries of the toolchains
 
 - Pico board: newlib and libgcc of the Arm GNU Toolchain. newlib is a collection of files under BSD-style and similar

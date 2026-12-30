@@ -31,10 +31,12 @@
 
 typedef struct {
     int (*resolve)(void *ctx, const char *host);                   /* starts DNS; 0 = started */
-    int (*connect)(void *ctx, const uint8_t ip[4], uint16_t port); /* 0 = started */
+    /* 0 = started; host = server name (TLS SNI), tls = https (only offered when tls_ok) */
+    int (*connect)(void *ctx, const uint8_t ip[4], uint16_t port, const char *host, bool tls);
     int (*send)(void *ctx, const uint8_t *p, uint32_t n);          /* 0 ok */
     void (*close)(void *ctx);
     void *ctx;
+    bool tls_ok;   /* the glue can do https; otherwise https URLs give "https not supported" */
 } radio_net_t;
 
 typedef enum {
@@ -89,7 +91,7 @@ typedef struct {
 } radio_t;
 
 void radio_init(radio_t *r, const radio_net_t *net, const radio_out_t *out, ring_t *ring);
-/* 0 ok, -1 https, -2 bad url; url may be a playlist URL. Resets the ring (the caller guarantees the stream is
+/* 0 ok, -1 https without tls_ok, -2 bad url; url may be a playlist URL. Resets the ring (the caller guarantees the stream is
  * stopped) and starts resolving. */
 int radio_play(radio_t *r, const char *url, uint32_t now_ms);
 /* Closes, stops the stream, ring free for others; state IDLE. In IDLE or ERROR radio owns neither ring nor stream:

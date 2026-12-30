@@ -545,7 +545,7 @@
     $("stadd").addEventListener("click", function () {
       var n = $("stname").value.trim(), url = $("sturl").value.trim();
       if (!n) { showMsg("Station: enter a name"); return; }
-      if (!/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(url)) { showMsg("Station: enter a URL starting with http://"); return; }
+      if (!/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/i.test(url)) { showMsg("Station: enter a URL starting with http:// or https://"); return; }
       if (utf8len(url) > 2000) { showMsg("Station: URL too long (at most 2000 bytes)"); return; }
       if (upActive || working) { showMsg("Station: busy, try again"); return; }
       if (!/\.(m3u8?|pls)$/i.test(n)) n += ".m3u";
@@ -559,7 +559,7 @@
           return;
         }
         $("stname").value = $("sturl").value = "";
-        toast("Station added" + (/^https:/i.test(url) ? " (https cannot play yet)" : ""));
+        toast("Station added");
         if (grp === "0") return;
         return loadFiles().then(function (l) {
           var f = l && l.filter(function (x) { return x.name === name; })[0];

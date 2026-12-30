@@ -36,7 +36,7 @@
 static mp3pw_config_t cfg;   /* static: lwIP keeps the host name pointer */
 static char s_serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
 
-#define RING_SIZE (128u * 1024u)
+#define RING_SIZE (64u * 1024u)    /* 4 s at 128 kbit/s; the TLS arena (radio_net.c) needs 48 KB of RAM */
 #define TICK_PERIOD_MS 20u
 
 static uint8_t ring_mem[RING_SIZE];

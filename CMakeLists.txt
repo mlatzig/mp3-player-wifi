@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.13)
 option(MP3PW_HOST "Host build (unit tests) instead of Pico firmware" OFF)
 
 # The version, one place: project() below, the banner, /api/status and picotool info all take it from here.
-set(MP3PW_PROJECT_VERSION 1.0.0)
+set(MP3PW_PROJECT_VERSION 1.1.0)
 
 # Optional extra CMake file of a local setup (e.g. toolchain paths), included before project() and the SDK import;
 # set it in CMakeUserPresets.json. Empty = none: the standalone build takes everything from the presets, the
@@ -84,6 +84,10 @@ else()
     target_link_libraries(mp3pw mp3pw_core pico_stdlib pico_unique_id pico_cyw43_arch_lwip_poll pico_lwip_mdns
         hardware_flash pico_flash hardware_watchdog hardware_uart hardware_dma hardware_irq hardware_spi)
     target_compile_definitions(mp3pw PRIVATE ${MP3PW_TEST_MP3_DEFS})
+    # https radio: mbedTLS through lwIP altcp (include/mbedtls_config.h); the TLS handshake (bignum, certificate
+    # parsing) runs on the main stack: all of SCRATCH_Y (4 KB)
+    target_link_libraries(mp3pw pico_lwip_mbedtls pico_mbedtls)
+    target_compile_definitions(mp3pw PRIVATE PICO_STACK_SIZE=0x1000)
     set_source_files_properties(src/hw/main.c src/hw/link_uart.c src/hw/nand_spi.c src/hw/fram_spi.c
         src/hw/http_server.c src/hw/api_backend.c src/hw/radio_net.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
     target_compile_definitions(mp3pw PRIVATE PICO_DEFAULT_UART=0 PICO_DEFAULT_UART_TX_PIN=28 PICO_DEFAULT_UART_RX_PIN=13

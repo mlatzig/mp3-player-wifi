@@ -69,12 +69,12 @@ jobs:
           echo "PICO_TOOLCHAIN_PATH=$RUNNER_TEMP/$ARM_TOOLCHAIN" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/$ARM_TOOLCHAIN/bin" >> "$GITHUB_PATH"
 
-      # Only the SDK submodules this firmware uses: the CYW43 driver (with its firmware), lwIP (with mDNS) and
-      # TinyUSB (USB serial console). No mbedtls, no btstack.
+      # Only the SDK submodules this firmware uses: the CYW43 driver (with its firmware), lwIP (with mDNS), Mbed TLS
+      # (https radio) and TinyUSB (USB serial console). No btstack.
       - name: Pico SDK
         run: |
           git clone -q --depth 1 --branch "$PICO_SDK_VERSION" https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
-          git -C "$RUNNER_TEMP/pico-sdk" submodule update -q --init --depth 1 lib/cyw43-driver lib/lwip lib/tinyusb
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update -q --init --depth 1 lib/cyw43-driver lib/lwip lib/mbedtls lib/tinyusb
           echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
 
       # No picotool install: the SDK fetches and builds picotool itself for the UF2 (as in rp2at-vga).

@@ -82,7 +82,7 @@ the chip ID and runs a short test.
 
 | Message | Meaning |
 |---|---|
-| `https not supported yet` | the station (or a redirect) uses HTTPS; look for an `http://` URL of the station |
+| `connect failed` with an `https://` station | the server or the network is unreachable, or the server offers no TLS 1.2 with ECDHE key exchange (TLS 1.3 only); try the station's `http://` URL |
 | `format not supported (MP3 only)` | AAC or Ogg stream; many stations offer an MP3 stream as well |
 | HTTP 4xx, `bad response`, no stream in the playlist | wrong URL; final, the player pauses on the station |
 | `reconnecting` | the connection dropped; retries after 2, 5, 10, 30 s ... |

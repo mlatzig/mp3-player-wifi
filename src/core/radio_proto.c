@@ -30,14 +30,13 @@ rp_url_rc_t rp_parse_url(const char *url, rp_url_t *out)
 {
     if (url == NULL)
         return RP_URL_BAD;
-    if (starts_ci(url, "https://"))
-        return RP_URL_HTTPS;
-    if (!starts_ci(url, "http://"))
+    bool tls = starts_ci(url, "https://");
+    if (!tls && !starts_ci(url, "http://"))
         return RP_URL_BAD;
     for (const char *c = url; *c; c++)
         if ((uint8_t)*c <= 0x20 || *c == 0x7F)
             return RP_URL_BAD;   /* no request-line injection */
-    const char *p = url + 7;
+    const char *p = url + (tls ? 8 : 7);
     const char *h = p;
     while (*p != 0 && *p != ':' && *p != '/' && *p != '?') {
         if (*p == '@')
@@ -47,7 +46,7 @@ rp_url_rc_t rp_parse_url(const char *url, rp_url_t *out)
     size_t hl = (size_t)(p - h);
     if (hl == 0 || hl >= sizeof out->host)
         return RP_URL_BAD;
-    uint32_t port = 80;
+    uint32_t port = tls ? 443 : 80;
     const char *q = p;
     if (*q == ':') {
         q++;
@@ -78,6 +77,7 @@ rp_url_rc_t rp_parse_url(const char *url, rp_url_t *out)
     memcpy(out->host, h, hl);
     out->host[hl] = 0;
     out->port = (uint16_t)port;
+    out->tls = tls;
     strcpy(out->path, path);
     return RP_URL_OK;
 }

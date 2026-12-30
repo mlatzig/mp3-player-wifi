@@ -122,7 +122,12 @@ steps), strips the ICY metadata (the stream title shows on the listener page) an
 buffered. If the connection drops or stalls for 15 s, it reconnects after 2, 5, 10, 30, 30 ... s while the buffer
 keeps playing.
 
-Limits: **`http://` only** (`https://` -> "https not supported yet"), **MP3 only** (AAC/OGG -> "format not supported
+`https://` works as well (also as a redirect target, e.g. public broadcasters redirect their `http://` URLs to an
+HTTPS CDN): TLS 1.2 with ECDHE (RSA or ECDSA server keys, AES-GCM or ChaCha20-Poly1305), about 0.7 s for the
+handshake. The connection is encrypted but the server certificate is **not checked** - a radio stream carries no
+secrets; at worst someone in the network could feed a different stream.
+
+Limits: **MP3 only** (AAC/OGG -> "format not supported
 (MP3 only)"). Final errors pause the player on the station and show the reason. Titles are expected in UTF-8 (or
 Latin-1).
 

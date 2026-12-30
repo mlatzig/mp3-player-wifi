@@ -19,7 +19,15 @@ static void test_url(void)
     TEST_ASSERT_EQUAL_INT(RP_URL_OK, rp_parse_url("http://h:81", &u));
     TEST_ASSERT_EQUAL_UINT16(81, u.port);
     TEST_ASSERT_EQUAL_STRING("/", u.path);
-    TEST_ASSERT_EQUAL_INT(RP_URL_HTTPS, rp_parse_url("https://secure.example/x", &u));
+    TEST_ASSERT_FALSE(u.tls);
+    TEST_ASSERT_EQUAL_INT(RP_URL_OK, rp_parse_url("HTTPS://secure.example/x", &u));
+    TEST_ASSERT_TRUE(u.tls);
+    TEST_ASSERT_EQUAL_STRING("secure.example", u.host);
+    TEST_ASSERT_EQUAL_UINT16(443, u.port);
+    TEST_ASSERT_EQUAL_STRING("/x", u.path);
+    TEST_ASSERT_EQUAL_INT(RP_URL_OK, rp_parse_url("https://h:8443", &u));
+    TEST_ASSERT_EQUAL_UINT16(8443, u.port);
+    TEST_ASSERT_EQUAL_INT(RP_URL_BAD, rp_parse_url("https://", &u));
     TEST_ASSERT_EQUAL_INT(RP_URL_BAD, rp_parse_url("ftp://x/", &u));
     TEST_ASSERT_EQUAL_INT(RP_URL_BAD, rp_parse_url("", &u));
     TEST_ASSERT_EQUAL_INT(RP_URL_BAD, rp_parse_url("http://", &u));

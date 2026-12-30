@@ -15,6 +15,8 @@ typedef struct {
     char sent[1024];
     uint32_t sent_len;
     int resolve_rc, connect_rc;
+    char sni[64];
+    bool tls;
 } fake_net_t;
 
 typedef struct {
@@ -36,10 +38,12 @@ static int f_resolve(void *ctx, const char *host)
     return f->resolve_rc;
 }
 
-static int f_connect(void *ctx, const uint8_t ip[4], uint16_t port)
+static int f_connect(void *ctx, const uint8_t ip[4], uint16_t port, const char *host, bool tls)
 {
     fake_net_t *f = ctx;
     f->connects++;
+    snprintf(f->sni, sizeof f->sni, "%s", host);
+    f->tls = tls;
     memcpy(f->ip, ip, 4);
     f->port = port;
     f->sent_len = 0;
@@ -85,15 +89,20 @@ static bool o_idle(void *ctx)
 
 static const uint8_t ip1[4] = { 10, 0, 0, 1 };
 
-static void setup(void)
+static void setup_tls(bool tls_ok)
 {
     memset(&fn, 0, sizeof fn);
     memset(&fo, 0, sizeof fo);
     fo.idle = true;
     ring_init(&ring, ring_mem, sizeof ring_mem);
-    radio_net_t net = { f_resolve, f_connect, f_send, f_close, &fn };
+    radio_net_t net = { f_resolve, f_connect, f_send, f_close, &fn, tls_ok };
     radio_out_t out = { o_start, o_stop, o_idle, &fo };
     radio_init(&r, &net, &out, &ring);
+}
+
+static void setup(void)
+{
+    setup_tls(false);
 }
 
 static uint32_t feed_str(const char *s, uint32_t now)
@@ -324,6 +333,81 @@ static void test_https_location_is_error(void)
     TEST_ASSERT_EQUAL(RADIO_ERROR, radio_state(&r));
     TEST_ASSERT_EQUAL_STRING("https not supported yet", radio_error(&r));
     TEST_ASSERT_EQUAL(1, fn.closes);
+}
+
+static void test_https_direct_with_tls(void)
+{
+    setup_tls(true);
+    TEST_ASSERT_EQUAL(0, radio_play(&r, "https://s.example/live.mp3", 0));
+    TEST_ASSERT_EQUAL_STRING("s.example", fn.host);
+    connect_ok(0);
+    TEST_ASSERT_TRUE(fn.tls);
+    TEST_ASSERT_EQUAL_UINT16(443, fn.port);
+    TEST_ASSERT_EQUAL_STRING("s.example", fn.sni);
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "GET /live.mp3 HTTP/1.0\r\nHost: s.example\r\n"));
+}
+
+static void test_https_custom_port_in_host_header(void)
+{
+    setup_tls(true);
+    radio_play(&r, "https://s.example:8443/x", 0);
+    connect_ok(0);
+    TEST_ASSERT_EQUAL_UINT16(8443, fn.port);
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "Host: s.example:8443\r\n"));
+}
+
+/* NDR-like: http station URL, 302 to an https CDN URL with a long token query */
+static void test_redirect_http_to_https(void)
+{
+    setup_tls(true);
+    radio_play(&r, "http://icecast.example/ndr/live.mp3", 0);
+    connect_ok(0);
+    TEST_ASSERT_FALSE(fn.tls);
+    TEST_ASSERT_EQUAL_UINT16(80, fn.port);
+    redirect("https://f141.cdn.example/ard/ndr/live.mp3?cid=01FBQ1T52FB81EDG99JE36KN5J&sid=3OBUwwLpwvDdMjFeYGAAjA0uZ9G"
+             "&token=sz2QZRS64vHe2Oj4ZzbiQ2tS8oLPdImnUrdFALqFBTo&tvf=uu17KAAM9hhmMTQxLnJuZGZuay5jb20", 10);
+    TEST_ASSERT_EQUAL(RADIO_RESOLVING, radio_state(&r));
+    TEST_ASSERT_EQUAL_STRING("f141.cdn.example", fn.host);
+    connect_ok(20);
+    TEST_ASSERT_TRUE(fn.tls);
+    TEST_ASSERT_EQUAL_UINT16(443, fn.port);
+    TEST_ASSERT_EQUAL_STRING("f141.cdn.example", fn.sni);
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "GET /ard/ndr/live.mp3?cid=01FBQ1T52FB81EDG99JE36KN5J&sid="));
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "Host: f141.cdn.example\r\n"));
+    feed_str(HEAD_MP3, 30);
+    feed_audio(RADIO_PREBUF, 30);
+    TEST_ASSERT_EQUAL(RADIO_PLAYING, radio_state(&r));
+}
+
+static void test_https_relative_location_stays_https(void)
+{
+    setup_tls(true);
+    radio_play(&r, "https://s.example/a/b", 0);
+    connect_ok(0);
+    redirect("/c", 10);
+    connect_ok(20);
+    TEST_ASSERT_TRUE(fn.tls);
+    TEST_ASSERT_EQUAL_UINT16(443, fn.port);
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "GET /c HTTP/1.0\r\nHost: s.example\r\n"));
+    redirect("d", 30);
+    connect_ok(40);
+    TEST_ASSERT_TRUE(fn.tls);
+    TEST_ASSERT_NOT_NULL(strstr(fn.sent, "GET /d HTTP/1.0"));
+    redirect("//other.example/e", 50);
+    connect_ok(60);
+    TEST_ASSERT_TRUE(fn.tls);
+    TEST_ASSERT_EQUAL_STRING("other.example", fn.sni);
+}
+
+static void test_redirect_https_to_http(void)
+{
+    setup_tls(true);
+    radio_play(&r, "https://s.example/", 0);
+    connect_ok(0);
+    redirect("http://plain.example:8000/live", 10);
+    connect_ok(20);
+    TEST_ASSERT_FALSE(fn.tls);
+    TEST_ASSERT_EQUAL_UINT16(8000, fn.port);
 }
 
 static void test_aac_is_error(void)
@@ -775,4 +859,9 @@ void run_radio_tests(void)
     RUN_TEST(test_stop_when_idle_leaves_ring_alone);
     RUN_TEST(test_stale_dns_result_ignored);
     RUN_TEST(test_wraps_32_bit_time);
+    RUN_TEST(test_https_direct_with_tls);
+    RUN_TEST(test_https_custom_port_in_host_header);
+    RUN_TEST(test_redirect_http_to_https);
+    RUN_TEST(test_https_relative_location_stays_https);
+    RUN_TEST(test_redirect_https_to_http);
 }
