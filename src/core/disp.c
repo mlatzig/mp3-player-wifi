@@ -91,9 +91,14 @@ void disp_utf8(const char *in, char *out, uint32_t out_size)
     out[n] = 0;
 }
 
+/* Copies s into a grid row, cut to DISP_COLS characters (deliberately, no snprintf: no truncation warnings) */
 static void put(char *row, const char *s)
 {
-    snprintf(row, DISP_COLS + 1, "%s", s);
+    size_t n = strlen(s);
+    if (n > DISP_COLS)
+        n = DISP_COLS;
+    memcpy(row, s, n);
+    row[n] = 0;
 }
 
 /* Word wrap of s (internal codes) into two rows; the second row is cut. */
@@ -192,10 +197,10 @@ void disp_layout(const disp_model_t *m, bool boot, char grid[DISP_ROWS][DISP_COL
     else
         snprintf(label, sizeof label, "Group %u", (unsigned)m->group_id);
     if (m->have_file) {
-        char right[24];
+        char right[32];   /* sized for the full int range of index/count */
         char st = m->state == DISP_PLAYING ? DISP_CH_PLAY : m->state == DISP_PAUSED ? DISP_CH_PAUSE : DISP_CH_STOP;
         if (m->index >= 0)
-            snprintf(right, sizeof right, "%c %ld/%ld", st, (long)(m->index + 1), (long)m->count);
+            snprintf(right, sizeof right, "%c %d/%d", st, (int)(m->index + 1), (int)m->count);
         else
             snprintf(right, sizeof right, "%c", st);
         int rl = (int)strlen(right);
