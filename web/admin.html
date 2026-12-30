@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP3 Player &ndash; Admin</title>
+<link rel="stylesheet" href="/style.css"></head>
+<body data-page="admin" class="admin">
+<main>
+<header>
+  <h1>MP3 Player &ndash; Admin</h1>
+  <span id="storage" class="dim">&ndash;</span>
+  <span id="now" class="dim"></span>
+  <a href="/">&larr; Player</a>
+</header>
+<div id="offline" class="banner err" role="alert" hidden>Offline &ndash; trying to reconnect&hellip;</div>
+<div id="msg" class="banner warn" role="alert" hidden></div>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" id="t-files" data-tab="files">Files</button>
+  <button role="tab" id="t-upload" data-tab="upload">Upload</button>
+  <button role="tab" id="t-groups" data-tab="groups">Groups</button>
+</nav>
+
+<section id="tab-files" aria-labelledby="t-files">
+  <div class="tools">
+    <label for="ftext">Filter</label>
+    <input type="search" id="ftext" placeholder="name contains&hellip;" autocomplete="off">
+    <select id="fgroup" aria-label="Group filter"></select>
+    <span id="fcount" class="dim"></span>
+  </div>
+  <div class="tools">
+    <span id="selinfo" class="dim">0 selected</span>
+    <label for="setgroup">Group</label>
+    <select id="setgroup"></select>
+    <button id="assign">Assign</button>
+    <button id="up" aria-label="Move up">&uarr; Up</button>
+    <button id="down" aria-label="Move down">&darr; Down</button>
+    <button id="rename">Rename</button>
+    <button id="delete">Delete</button>
+  </div>
+  <table>
+    <thead><tr>
+      <th><input type="checkbox" id="all" aria-label="Select all"></th>
+      <th class="n">#</th><th>Name</th><th>Group</th><th class="n">Duration</th><th class="n">kbit/s</th>
+      <th class="n">Size</th>
+    </tr></thead>
+    <tbody id="filerows"><tr><td colspan="7" class="dim">Loading&hellip;</td></tr></tbody>
+  </table>
+  <p class="dim hint">Select all, Shift+click ranges and the actions apply to the visible (filtered) rows only; hidden rows keep their selection.</p>
+</section>
+
+<section id="tab-upload" aria-labelledby="t-upload" hidden>
+  <div class="tools">
+    <label for="upgroup">Target group</label>
+    <select id="upgroup"></select>
+  </div>
+  <div class="tools">
+    <label for="stname">Station</label>
+    <input id="stname" placeholder="name" autocomplete="off" size="16">
+    <input id="sturl" type="url" placeholder="http://host:port/stream" autocomplete="off" aria-label="Stream URL"
+           style="flex:1;min-width:14em">
+    <button id="stadd">Add station</button>
+  </div>
+  <div id="drop" class="drop">
+    Drop MP3 files here or <label><input type="file" id="pick" multiple accept=".mp3,audio/mpeg"></label>
+  </div>
+  <div class="tools" id="upbox" hidden>
+    <span id="uptotal">&ndash;</span>
+    <div class="bar" style="flex:1" role="progressbar" aria-label="Total upload progress" id="upbar"><div></div></div>
+    <button id="cancel">Cancel</button>
+  </div>
+  <ul id="uplist" class="uplist"></ul>
+</section>
+
+<section id="tab-groups" aria-labelledby="t-groups" hidden>
+  <p id="grpnone" class="dim" hidden>Group settings are not available on this firmware.</p>
+  <div id="grps" class="grp"></div>
+  <div class="tools">
+    <label for="rewind">Rewind on play (0&ndash;30 s)</label>
+    <input type="number" id="rewind" min="0" max="30" step="1" style="width:5em">
+    <button id="rewsave">Save</button>
+  </div>
+</section>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body></html>

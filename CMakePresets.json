@@ -1,0 +1,35 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "Pico",
+      "description": "Firmware (Pico W) in build/. Pico SDK from PICO_SDK_PATH (environment or cache), arm-none-eabi-gcc from PICO_TOOLCHAIN_PATH or PATH.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "host",
+      "displayName": "Host",
+      "description": "Unit tests and ctest in build-host/ with the host gcc from PATH (Windows: w64devkit / MinGW-w64; Linux: gcc).",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build-host",
+      "cacheVariables": {
+        "MP3PW_HOST": "ON",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Release files",
+      "description": "Like default (Debug = the tested configuration), in build-release/: the firmware files of a release.",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build-release"
+    }
+  ]
+}

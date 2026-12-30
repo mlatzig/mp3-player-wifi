@@ -1,0 +1,152 @@
+# Every push and every pull request runs the host unit tests, builds the Pico W firmware (mp3pw.uf2) and the
+# ATmega328P firmware (mp3station.hex) and keeps both as workflow artifacts. A version tag v* additionally
+# attaches the two files to a draft release; the maintainer checks the draft and publishes it by hand.
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PICO_SDK_VERSION: "2.3.1"
+  ARM_TOOLCHAIN: arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi
+  ARM_TOOLCHAIN_URL: https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz
+  ARM_TOOLCHAIN_SHA256: 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  host:
+    name: Host unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install Ninja
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+
+      - name: Build and run the tests
+        run: |
+          cmake --preset host
+          cmake --build build-host
+          ctest --test-dir build-host --timeout 300 --output-on-failure
+
+  pico:
+    name: Pico W firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install Ninja
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+
+      - name: Cache the Arm GNU Toolchain
+        id: arm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/${{ env.ARM_TOOLCHAIN }}
+          key: arm-${{ env.ARM_TOOLCHAIN_SHA256 }}
+
+      - name: Arm GNU Toolchain
+        run: |
+          if [ "${{ steps.arm-cache.outputs.cache-hit }}" != "true" ]; then
+            curl -sSL -o "$RUNNER_TEMP/arm.tar.xz" "$ARM_TOOLCHAIN_URL"
+            echo "$ARM_TOOLCHAIN_SHA256  $RUNNER_TEMP/arm.tar.xz" | sha256sum -c -
+            tar -xJf "$RUNNER_TEMP/arm.tar.xz" -C "$RUNNER_TEMP"
+          fi
+          echo "PICO_TOOLCHAIN_PATH=$RUNNER_TEMP/$ARM_TOOLCHAIN" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/$ARM_TOOLCHAIN/bin" >> "$GITHUB_PATH"
+
+      # Only the SDK submodules this firmware uses: the CYW43 driver (with its firmware), lwIP (with mDNS) and
+      # TinyUSB (USB serial console). No mbedtls, no btstack.
+      - name: Pico SDK
+        run: |
+          git clone -q --depth 1 --branch "$PICO_SDK_VERSION" https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update -q --init --depth 1 lib/cyw43-driver lib/lwip lib/tinyusb
+          echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
+
+      # No picotool install: the SDK fetches and builds picotool itself for the UF2 (as in rp2at-vga).
+      - name: Build
+        run: |
+          cmake --preset release
+          cmake --build build-release --target mp3pw
+          ls -l build-release/mp3pw.uf2
+
+      - name: Keep the firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp3pw
+          path: build-release/mp3pw.uf2
+          if-no-files-found: error
+
+  avr:
+    name: MP3 board firmware (ATmega328P)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install the AVR toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc
+
+      - name: Build
+        run: |
+          make -C mp3station
+          ls -l mp3station/build/mp3station.hex
+
+      - name: Keep the firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp3station
+          path: mp3station/build/mp3station.hex
+          if-no-files-found: error
+
+  draft-release:
+    name: Draft release
+    needs: [host, pico, avr]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Fetch the firmware files
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach them to the draft release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if ! grep -q "set(MP3PW_PROJECT_VERSION $version)" CMakeLists.txt; then
+            echo "The tag $TAG does not match MP3PW_PROJECT_VERSION in CMakeLists.txt."
+            exit 1
+          fi
+          ls -l dist
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/mp3pw.uf2 dist/mp3station.hex --clobber
+          else
+            gh release create "$TAG" dist/mp3pw.uf2 dist/mp3station.hex --draft --verify-tag \
+              --title "MP3 Player WiFi $version" \
+              --notes "mp3pw.uf2: Pico W firmware (hold BOOTSEL, plug in, copy the file to the RPI-RP2 drive). mp3station.hex: firmware of the MP3 board (ATmega328P, flash it with avrdude). See README.md."
+          fi

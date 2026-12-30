@@ -1,0 +1,13 @@
+# build directories (presets default, host, release) and IDE build folders
+/build*/
+cmake-build-*/
+# MP3 board firmware build (make -C mp3station)
+/mp3station/build/
+__pycache__/
+*.pyc
+# local presets with machine-specific paths
+/CMakeUserPresets.json
+# WiFi credentials for tools/set_wifi.py - never commit
+tools/wifi.local.txt
+.idea/
+.vscode/
